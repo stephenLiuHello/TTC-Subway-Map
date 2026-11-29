@@ -2,24 +2,51 @@
 #include <iostream>
 #include <vector>
 #include <algorithm>
+#include <optional>
+#include <string>
+#include <initializer_list>
 
-struct Segment {
-    std::vector<std::vector<char>> grid;
-    int dxsteps;
-    int dysteps;
-};
+// Queen Elizabeth Way & Mississauga Road (0, 0)
+const double REFERENCE_LATITUDE = 43.552384;
+const double REFERENCE_LONGITUDE = -79.613790;
 
 class Location{
-    private:    
+    private:
+        // Latitude and ns distance/vdist increases to the north (up) because northern hemisphere
+        // Longitude and ew distance/hdist increases to the east (right) because not crossing international date lin    
         double latitude, longitude;
+        std::optional<int> mapx, mapy;
+        // stop_id - Unusable as the same station has different platforms (Prevents matching stop_ids for transfer stations)
+        std::string stop;
+        int line;
+        std::vector<std::string> times;
+        std::vector<int> stop_ids;
     public:
-        Location(double lat, double lon);
+        Location(double lat, double lon, std::string station, int transit, std::initializer_list<int> ids);
 
         double get_latitude();
 
         double get_longitude();
 
-        Segment print_path(Location &other);
+        std::optional<int> get_mapx();
+
+        std::optional<int> get_mapy();
+
+        void set_mapx(std::optional<int> x);
+
+        void set_mapy(std::optional<int> y);
+
+        std::string get_stop();
+        
+        int get_line();
+
+        void add_time();
+
+        void set_time(std::string t);
+
+        std::vector<std::string> get_times();
+
+        std::vector<int> get_stop_ids();
 };
 
 // latitude
@@ -40,7 +67,7 @@ double ew_distance(double num1, double num2, double extra1, double extra2){
     return distance;
 }
 
-Location::Location(double lat, double lon): latitude{lat}, longitude{lon}{}
+Location::Location(double lat, double lon, std::string station, int transit, std::initializer_list<int> ids): latitude{lat}, longitude{lon}, mapx{std::nullopt}, mapy{std::nullopt}, stop{station}, line{transit}, stop_ids{ids}{}
 
 double Location::get_latitude(){
     return latitude;
@@ -54,147 +81,151 @@ int error(int a, int b, int dx, int dy){
     return std::abs(a) * dy - std::abs(b) * dx;
 }
 
-Segment Location::print_path(Location &other){
-
-    double vdist = ns_distance(latitude, other.latitude);
-
-    double hdist = ew_distance(longitude, other.longitude, latitude, other.latitude);
-
-    // Unit analysis: m / (m / unit) = m * (unit / m) = unit
-    // Number of units = Distance / Distance per unit
-    // 10 m / unit
-    int vsteps = std::max(1, (int)std::ceil(std::abs(vdist) / 100.0));
-    int hsteps = std::max(1, (int)std::ceil(std::abs(hdist) / 50.0));
-
-    std::vector<std::vector<char>> path(vsteps + 1, std::vector<char>(hsteps + 1, ' '));
-
-    // path = {a, 1st Want a to be ^,^,...,^     Therefore, a = std::vector<char>(hsteps, '^')
-    //         a,                  1       hsteps
-    //         a,
-    //         a,
-    //         a} vsteps(th) a
-    
-    // Latitude and ns distance/vdist increases to the north (up) because northern hemisphere
-    // Longitude and ew distance/hdist increases to the east (right) because not crossing international date line
-
-    // Starting and ending coordinates
-    int x0 = (hdist < 0) ? hsteps : 0; // If true, travels left (start at right)
-    int y0 = (vdist < 0) ? 0 : vsteps; // If true, travels down (start at top)
-
-    int xstart = x0;
-    int ystart = y0;
-
-    int x1 = (hdist < 0) ? 0 : hsteps;
-    int y1 = (vdist < 0) ? vsteps : 0;
-
-    int dx = std::abs(x1 - x0);
-    int dy = std::abs(y1 - y0);
-
-    int sx = (x0 < x1) ? 1 : -1; // If true, travels right, so column index increments by 1
-    int sy = (y0 < y1) ? 1 : -1; // If true, travels down, so row index increments by 1
-
-    while (true) {
-        path[y0][x0] = '%';
-        // Stop after marking ending coordinate
-        if (x0 == x1 && y0 == y1){
-            break; 
-        }
-        
-        // Move horizontally
-        int error1 = error(x0 + sx - xstart, y0 - ystart, dx, dy);
-
-        // Move vertically
-        int error2 = error(x0 - xstart, y0 + sy - ystart, dx, dy);
-
-        // Move diagonally
-        int error3 = error(x0 + sx - xstart, y0 + sy - ystart, dx, dy);
-
-        int min_error = std::min(std::abs(error1), std::abs(error2));
-        min_error = std::min(std::abs(min_error), std::abs(error3));
-
-        if(min_error == std::abs(error1)){
-            if(x0 != x1){
-                x0 += sx;
-                continue;
-            } else{
-                if(y0 != y1){
-                    y0 += sy;
-                    continue;
-                }
-            }
-        }
-        if(min_error == std::abs(error2)){
-            if(y0 != y1){
-                y0 += sy;
-                continue;
-            } else{
-                if(x0 != x1){
-                    x0 += sx;
-                    continue;
-                }
-            }
-        }
-        if(min_error == std::abs(error3)){
-            if(x0 != x1 && y0 != y1){
-                x0 += sx;
-                y0 += sy;
-            } else if(x0 != x1){
-                x0 += sx;
-            } else{
-                y0 += sy;
-            }
-        }
-        
-    }
-
-    int dxs = (hdist < 0) ? -hsteps : hsteps;
-    int dys = (vdist < 0) ? -vsteps : vsteps;
-    Segment s{path, dxs, dys};
-    return s;
+std::optional<int> Location::get_mapx(){
+    return mapx;
 }
 
-void total_path(std::vector<Segment> paths){
-    int x = 0;
-    int xmin = 0;
-    int xmax = 0;
-    int y = 0;
-    int ymin = 0;
-    int ymax = 0;
-    for(int i = 0; i < paths.size(); i++){
-        x += paths[i].dxsteps;
-        xmin = std::min(xmin, x);
-        xmax = std::max(xmax, x);
-        y += paths[i].dysteps;
-        ymin = std::min(ymin, y);
-        ymax = std::max(ymax, y);
+std::optional<int> Location::get_mapy(){
+    return mapy;
+}
+
+void Location::set_mapx(std::optional<int> x){
+    mapx = x;
+}
+
+void Location::set_mapy(std::optional<int> y){
+    mapy = y;
+}
+
+std::string Location::get_stop(){
+    return stop;
+}
+
+int Location::get_line(){
+    return line;
+}
+
+void Location::add_time(){
+    times.emplace_back("");
+}
+
+void Location::set_time(std::string t){
+    times[times.size() - 1] = t;
+}
+
+std::vector<std::string> Location::get_times(){
+    return times;
+}
+
+std::vector<int> Location::get_stop_ids(){
+    return stop_ids;
+}
+
+void total_path(std::vector<std::vector<Location>>& all_stations){
+    int x_max = 0;
+    int y_max = 0;
+
+    for(size_t i = 0; i < all_stations.size(); i++){
+        for(size_t j = 0; j < all_stations[i].size(); j++){
+            int x = (int)std::lround(ew_distance(REFERENCE_LONGITUDE, all_stations[i][j].get_longitude(), REFERENCE_LATITUDE, all_stations[i][j].get_latitude())/100.0);
+            x_max = std::max(x_max, x);
+            all_stations[i][j].set_mapx(x);
+            int y = (int)std::lround(ns_distance(REFERENCE_LATITUDE, all_stations[i][j].get_latitude())/200.0);
+            y_max = std::max(y_max, y);
+            all_stations[i][j].set_mapy(y);
+        }
     }
-    
-    std::vector<std::vector<char>> map(ymax - ymin + 1, std::vector<char>(xmax - xmin + 1, ' '));
-    int cx = -xmin;
-    int cy = ymax;
-    for(int i = 0; i < paths.size(); i++){
-        std::vector<std::vector<char>> path = paths[i].grid;
-        int row = path.size();
-        int col = path[0].size();
-        // top-left of this segment's grid
-        int top  = (paths[i].dysteps >= 0) ? cy - (row - 1) : cy;
-        int left = (paths[i].dxsteps >= 0) ? cx : cx - (col - 1);
-        for (int k = 0; k < row; k++) {
-            for (int j = 0; j < col; j++) {
-                map[top + k][left + j] = path[k][j];
+
+    std::vector<std::vector<char>> map(y_max + 1, std::vector<char>(x_max + 1, ' '));
+    for(int i = 0; i < all_stations.size(); i++){
+        for(int j = 0; j + 1 < all_stations[i].size(); j++){
+            
+            // Starting and ending coordinates
+            int x0 = all_stations[i][j].get_mapx().value_or(0);
+            int y0 = y_max - all_stations[i][j].get_mapy().value_or(0);
+            int xstart = x0;
+            int ystart = y0;
+
+            int x1 = all_stations[i][j + 1].get_mapx().value_or(0);
+            int y1 = y_max - all_stations[i][j + 1].get_mapy().value_or(0);
+
+            int dx = std::abs(x1 - x0);
+            int dy = std::abs(y1 - y0);
+
+            int sx = (x0 < x1) ? 1 : -1; // If true, travels right, so column index increments by 1
+            int sy = (y0 < y1) ? 1 : -1; // If true, travels down, so row index increments by 1
+            int first_station = 1;
+            while (true) {
+                map[y0][x0] = '%';
+
+                // Stop after marking ending coordinate
+                if (x0 == x1 && y0 == y1){
+                    break; 
+                }
+                
+                // Move horizontally
+                int error1 = error(x0 + sx - xstart, y0 - ystart, dx, dy);
+
+                // Move vertically
+                int error2 = error(x0 - xstart, y0 + sy - ystart, dx, dy);
+
+                // Move diagonally
+                int error3 = error(x0 + sx - xstart, y0 + sy - ystart, dx, dy);
+
+                int min_error = std::min(std::abs(error1), std::abs(error2));
+                min_error = std::min(std::abs(min_error), std::abs(error3));
+
+                if(min_error == std::abs(error1)){
+                    if(x0 != x1){
+                        x0 += sx;
+                        continue;
+                    } else{
+                        if(y0 != y1){
+                            y0 += sy;
+                            continue;
+                        }
+                    }
+                }
+                if(min_error == std::abs(error2)){
+                    if(y0 != y1){
+                        y0 += sy;
+                        continue;
+                    } else{
+                        if(x0 != x1){
+                            x0 += sx;
+                            continue;
+                        }
+                    }
+                }
+                if(min_error == std::abs(error3)){
+                    if(x0 != x1 && y0 != y1){
+                        x0 += sx;
+                        y0 += sy;
+                    } else if(x0 != x1){
+                        x0 += sx;
+                    } else{
+                        y0 += sy;
+                    }
+                }
+                
             }
         }
-        map[cy][cx] = '*';
-        cx += paths[i].dxsteps;
-        cy -= paths[i].dysteps;
-        if(i == paths.size() - 1){
-            map[cy][cx] = '*';
+    }
+
+    for(size_t i = 0; i < all_stations.size(); i++){
+        for(size_t j = 0; j < all_stations[i].size(); j++){
+            if(map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0)] != '%'){
+                map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0)] = '*';
+            } else{
+                map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0)] = std::to_string(all_stations[i][j].get_line())[0];
+            }
         }
     }
+
     // Print grid
     for (int i = 0; i < map.size(); i++) {
         for (int j = 0; j < map[i].size(); j++) {
-            if(map[i][j] == '*'){
+            if(map[i][j] != '%'){
                 std::cout << "\033[32m" << map[i][j];
             } else{
                 std::cout << "\033[34m" << map[i][j];
