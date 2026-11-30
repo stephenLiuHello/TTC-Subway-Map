@@ -51,54 +51,62 @@ void read_schedule(int route_id, std::vector<std::vector<Location>>& all_station
     std::string temp2 = "";
     std::getline(file2, temp2);
     temp2 = "";
-    int stations_index = -1;
-    int prev_trip = -1;
+    std::optional<int> prev_valid_trip = std::nullopt;
     while(std::getline(file2, temp2, ',')){
         int trip2;
         std::istringstream temp_stream2{temp2};
         temp_stream2 >> trip2;
-        int change;
-        auto p = trips.find(trip2);
-        if(prev_trip == -1){
-            prev_trip = trip2;
-        }
-        if(p != trips.end() && trip2 == prev_trip){
-            if(stations_index == -1){
-                if(p -> second == 1){
-                    stations_index = 0;
-                } else{
-                    stations_index = all_stations[all_stations_index].size() - 1;
-                }
-                for(int b = 0; b < all_stations[all_stations_index].size(); b++){
-                    all_stations[all_stations_index][b].add_time();
-                }
-            }
-            change = p -> second;
-        } else{
-            stations_index = -1;
-        }
-        
-        if(stations_index != -1){
-            std::getline(file2, temp2, ',');
-            all_stations[all_stations_index][stations_index].set_time(temp2);
-            stations_index += change;
-            if(stations_index == all_stations[all_stations_index].size()){
-                stations_index--;
-            }
-            std::getline(file2, temp2);
-            temp2 = "";
-        } else{
-            std::getline(file2, temp2);
-            temp2 = "";
-        }
-        prev_trip = trip2;
-    }
 
+        auto p = trips.find(trip2);
+
+        if(p == trips.end()){
+            std::getline(file2, temp2);
+        } else{
+            if(!prev_valid_trip.has_value()){
+                for(int i = 0; i < all_stations[all_stations_index].size(); i++){
+                    all_stations[all_stations_index][i].add_time();
+                }
+            } else{
+                if(prev_valid_trip.value_or(0) != trip2){
+                    for(int i = 0; i < all_stations[all_stations_index].size(); i++){
+                        all_stations[all_stations_index][i].add_time();
+                    }
+                }
+            }
+
+            std::getline(file2, temp2, ',');
+            std::string arrival_time = temp2;
+
+            std::getline(file2, temp2, ',');
+
+            std::getline(file2, temp2, ',');
+            int stop_id2;
+            std::istringstream temp_stream3{temp2};
+            temp_stream3 >> stop_id2;
+            int success = 0;
+            for(int i = 0; i < all_stations[all_stations_index].size(); i++){
+                for(int j = 0; j < all_stations[all_stations_index][i].get_stop_ids().size(); j++){
+                    if(all_stations[all_stations_index][i].get_stop_ids()[j] == stop_id2){
+                        all_stations[all_stations_index][i].set_time(arrival_time);
+                        success = 1;
+                        break;
+                    }
+                }
+                if(success == 1){
+                    break;
+                }
+            }
+            std::getline(file2, temp2);
+            prev_valid_trip = trip2;
+        }
+
+    }
+    
     for(int i = 0; i < all_stations[all_stations_index].size(); i++){
         if(all_stations[all_stations_index][i].get_times()[0] == ""){
-            std::cout << "Not applicable" << std::endl;
+            std::cout << "Not Applicable" << std::endl;
         } else{
-            std::cout << all_stations[all_stations_index][i].get_stop() << all_stations[all_stations_index][i].get_times()[0] << std::endl;
+            std::cout << all_stations[all_stations_index][i].get_stop() << " " << all_stations[all_stations_index][i].get_times()[0] << std::endl;
         }
     }
 }
