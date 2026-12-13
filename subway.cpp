@@ -5,10 +5,12 @@
 #include <optional>
 #include <string>
 #include <initializer_list>
+#include <numbers>
+#include <ctime>
 
-// Queen Elizabeth Way & Mississauga Road (0, 0)
-const double REFERENCE_LATITUDE = 43.552384;
-const double REFERENCE_LONGITUDE = -79.613790;
+// Matheson Boulevard East & Tomken Road (0, 0) (Near 401 and 403/410)
+const double REFERENCE_LATITUDE = 43.633461;
+const double REFERENCE_LONGITUDE = -79.641531;
 
 class Location{
     private:
@@ -21,8 +23,11 @@ class Location{
         int line;
         std::vector<std::string> times;
         std::vector<int> stop_ids;
+        std::vector<int> times_seconds;
+        int print_direction;
+        std::optional<int> labelx, labely, dir;
     public:
-        Location(double lat, double lon, std::string station, int transit, std::initializer_list<int> ids);
+        Location(double lat, double lon, std::string station, int transit, std::initializer_list<int> ids, int dir, std::optional<int> labelx = std::nullopt, std::optional<int> labely = std::nullopt, std::optional<int> dir2 = std::nullopt);
 
         double get_latitude();
 
@@ -47,6 +52,20 @@ class Location{
         std::vector<std::string> get_times();
 
         std::vector<int> get_stop_ids();
+
+        void set_time_seconds(int seconds);
+
+        std::vector<int> get_times_seconds();
+
+        void clear_times();
+
+        int get_print_direction();
+
+        std::optional<int> get_labelx();
+
+        std::optional<int> get_labely();
+
+        std::optional<int> get_dir();
 };
 
 // latitude
@@ -63,11 +82,11 @@ double ns_distance(double num1, double num2){
 
 // In meters
 double ew_distance(double num1, double num2, double extra1, double extra2){
-    double distance = (num2 - num1) * 111320 * std::cos((extra1 + extra2) / 2.0  * M_PI / 180.0);
+    double distance = (num2 - num1) * 111320 * std::cos((extra1 + extra2) / 2.0  * std::numbers::pi / 180.0);
     return distance;
 }
 
-Location::Location(double lat, double lon, std::string station, int transit, std::initializer_list<int> ids): latitude{lat}, longitude{lon}, mapx{std::nullopt}, mapy{std::nullopt}, stop{station}, line{transit}, stop_ids{ids}{}
+Location::Location(double lat, double lon, std::string station, int transit, std::initializer_list<int> ids, int dir, std::optional<int> labelx, std::optional<int> labely, std::optional<int> dir2): latitude{lat}, longitude{lon}, mapx{std::nullopt}, mapy{std::nullopt}, stop{station}, line{transit}, stop_ids{ids}, print_direction{dir}, labelx{labelx}, labely{labely}, dir{dir2}{}
 
 double Location::get_latitude(){
     return latitude;
@@ -121,7 +140,109 @@ std::vector<int> Location::get_stop_ids(){
     return stop_ids;
 }
 
-void total_path(std::vector<std::vector<Location>>& all_stations){
+void Location::set_time_seconds(int seconds){
+    times_seconds.emplace_back(seconds);
+}
+
+std::vector<int> Location::get_times_seconds(){
+    return times_seconds;
+}
+
+void Location::clear_times(){
+    times.clear();
+    times_seconds.clear();
+}
+
+int Location::get_print_direction(){
+    return print_direction;
+}
+
+std::optional<int> Location::get_labelx(){
+    return labelx;
+}
+
+std::optional<int> Location::get_labely(){
+    return labely;
+}
+
+std::optional<int> Location::get_dir(){
+    return dir;
+}
+
+void extend_label(int x0, int y0, int x1, int y1, std::vector<std::vector<char>>& map){
+    int xstart = x0;
+    int ystart = y0;
+
+    int dx = std::abs(x1 - x0);
+    int dy = std::abs(y1 - y0);
+
+    int sx = (x0 < x1) ? 1 : -1; // If true, travels right, so column index increments by 1
+    int sy = (y0 < y1) ? 1 : -1; // If true, travels down, so row index increments by 1
+    char symbol;
+    if((sx == 1 && sy == -1) || (sx == -1 && sy == 1)){
+        symbol = '/';
+    } else{
+        symbol = '\\';
+    }
+    while (true) {
+        if(!(x0 == xstart && y0 == ystart)){
+             map[y0][x0] = symbol;
+        }
+        
+        // Stop after marking ending coordinate
+        if (x0 == x1 && y0 == y1){
+            break; 
+        }
+        
+        // Move horizontally
+        int error1 = error(x0 + sx - xstart, y0 - ystart, dx, dy);
+
+        // Move vertically
+        int error2 = error(x0 - xstart, y0 + sy - ystart, dx, dy);
+
+        // Move diagonally
+        int error3 = error(x0 + sx - xstart, y0 + sy - ystart, dx, dy);
+
+        int min_error = std::min(std::abs(error1), std::abs(error2));
+        min_error = std::min(std::abs(min_error), std::abs(error3));
+
+        if(min_error == std::abs(error1)){
+            if(x0 != x1){
+                x0 += sx;
+                continue;
+            } else{
+                if(y0 != y1){
+                    y0 += sy;
+                    continue;
+                }
+            }
+        }
+        if(min_error == std::abs(error2)){
+            if(y0 != y1){
+                y0 += sy;
+                continue;
+            } else{
+                if(x0 != x1){
+                    x0 += sx;
+                    continue;
+                }
+            }
+        }
+        if(min_error == std::abs(error3)){
+            if(x0 != x1 && y0 != y1){
+                x0 += sx;
+                y0 += sy;
+            } else if(x0 != x1){
+                x0 += sx;
+            } else{
+                y0 += sy;
+            }
+        }
+        
+    }
+}
+
+std::vector<std::vector<char>> total_path(std::vector<std::vector<Location>>& all_stations){
     int x_max = 0;
     int y_max = 0;
 
@@ -154,7 +275,6 @@ void total_path(std::vector<std::vector<Location>>& all_stations){
 
             int sx = (x0 < x1) ? 1 : -1; // If true, travels right, so column index increments by 1
             int sy = (y0 < y1) ? 1 : -1; // If true, travels down, so row index increments by 1
-            int first_station = 1;
             while (true) {
                 map[y0][x0] = '%';
 
@@ -218,19 +338,278 @@ void total_path(std::vector<std::vector<Location>>& all_stations){
                 map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0)] = '*';
             } else{
                 map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0)] = std::to_string(all_stations[i][j].get_line())[0];
+                
+                if(all_stations[i][j].get_print_direction() == 0){ // Right
+                    for(size_t k = 0; k < all_stations[i][j].get_stop().length(); k++){
+                        char letter = all_stations[i][j].get_stop()[k];
+                        if(all_stations[i][j].get_mapx().value_or(0) + k + 2 > x_max){
+                            break;
+                        }
+                        map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0) + k + 2] = letter;
+                    }
+                } else if(all_stations[i][j].get_print_direction() == 1){ // Up
+                    int start = y_max - all_stations[i][j].get_mapy().value_or(0) - all_stations[i][j].get_stop().length() - 1;
+                    if(start < 0){
+                        start = 0;
+                    }
+                    int index = 0;
+                    for(size_t k = start; k < y_max - all_stations[i][j].get_mapy().value_or(0) - 1; k++){
+                        char letter = all_stations[i][j].get_stop()[index];
+                        map[k][all_stations[i][j].get_mapx().value_or(0)] = letter;
+                        index++;
+                    }
+                } else if(all_stations[i][j].get_print_direction() == 2){ // Left
+                    int start = all_stations[i][j].get_mapx().value_or(0) - all_stations[i][j].get_stop().length() - 1;
+                    if(start < 0){
+                        start = 0;
+                    }
+                    int index = 0;
+                    for(size_t k = start; k < all_stations[i][j].get_mapx().value_or(0) - 1; k++){
+                        char letter = all_stations[i][j].get_stop()[index];
+                        map[y_max - all_stations[i][j].get_mapy().value_or(0)][k] = letter;
+                        index++;
+                    }
+                } else if(all_stations[i][j].get_print_direction() == 3){ // Down
+                    for(size_t k = 0; k < all_stations[i][j].get_stop().length(); k++){
+                        char letter = all_stations[i][j].get_stop()[k];
+                        if(y_max - all_stations[i][j].get_mapy().value_or(0) + k + 2 > y_max){
+                            break;
+                        }
+                        map[y_max - all_stations[i][j].get_mapy().value_or(0) + k + 2][all_stations[i][j].get_mapx().value_or(0)] = letter;
+                    }
+                } else{
+                    // Extended label
+                    extend_label(all_stations[i][j].get_mapx().value_or(0), y_max - all_stations[i][j].get_mapy().value_or(0), all_stations[i][j].get_labelx().value_or(0), y_max - all_stations[i][j].get_labely().value_or(0), map);
+                    if(all_stations[i][j].get_dir() == 0){ // Right
+                        for(size_t k = 0; k < all_stations[i][j].get_stop().length(); k++){
+                            char letter = all_stations[i][j].get_stop()[k];
+                            int adjust;
+                            if(all_stations[i][j].get_labely() < all_stations[i][j].get_mapy()){
+                                adjust = 1;
+                            } else{
+                                adjust = -1;
+                            }
+                            if(all_stations[i][j].get_labelx().value_or(0) + k > x_max){
+                                break;
+                            }
+                            map[y_max - all_stations[i][j].get_labely().value_or(0) + adjust][all_stations[i][j].get_labelx().value_or(0) + k] = letter;
+                        }
+                    } else if(all_stations[i][j].get_dir() == 1){ // Up
+                        int start = y_max - all_stations[i][j].get_labely().value_or(0) - all_stations[i][j].get_stop().length();
+                        if(start < 0){
+                            start = 0;
+                        }
+                        int index = 0;
+                        for(size_t k = start; k <= y_max - all_stations[i][j].get_labely().value_or(0) - 1; k++){
+                            char letter = all_stations[i][j].get_stop()[index];
+                            map[k][all_stations[i][j].get_labelx().value_or(0)] = letter;
+                            index++;
+                        }
+                    } else if(all_stations[i][j].get_dir() == 2){ // Left
+                        int start = all_stations[i][j].get_labelx().value_or(0) - all_stations[i][j].get_stop().length() + 1;
+                        if(start < 0){
+                            start = 0;
+                        }
+                        int index = 0;
+                        int adjust;
+                        if(all_stations[i][j].get_labely() < all_stations[i][j].get_mapy()){
+                            adjust = 1;
+                        } else{
+                            adjust = -1;
+                        }
+                        for(size_t k = start; k <= all_stations[i][j].get_labelx().value_or(0); k++){
+                            char letter = all_stations[i][j].get_stop()[index];
+                            map[y_max - all_stations[i][j].get_labely().value_or(0) + adjust][k] = letter;
+                            index++;
+                        }
+                    } else if(all_stations[i][j].get_dir() == 3){ // Down
+                        for(size_t k = 0; k < all_stations[i][j].get_stop().length(); k++){
+                            char letter = all_stations[i][j].get_stop()[k];
+                            if(y_max - all_stations[i][j].get_labely().value_or(0) + k + 1 > y_max){
+                                break;
+                            }
+                            map[y_max - all_stations[i][j].get_labely().value_or(0) + k + 1][all_stations[i][j].get_labelx().value_or(0)] = letter;
+                        }
+                    }
+                }
+                
             }
         }
     }
 
-    // Print grid
-    for (int i = 0; i < map.size(); i++) {
-        for (int j = 0; j < map[i].size(); j++) {
-            if(map[i][j] != '%'){
-                std::cout << "\033[32m" << map[i][j];
-            } else{
-                std::cout << "\033[34m" << map[i][j];
+    return map;
+}
+
+std::vector<std::vector<char>> draw_schedule_map(std::vector<std::vector<Location>>& all_stations, std::vector<std::vector<char>> map, std::tm* localTime){
+    int current_seconds = 60 * 60 * localTime -> tm_hour + 60 * localTime -> tm_min + localTime -> tm_sec;
+    if(current_seconds < 17759){
+        current_seconds += 86400;
+    }
+    int routes = all_stations.size();
+    for(int i = 0; i < routes; i++){
+        int route_trips = all_stations[i][0].get_times_seconds().size();
+        int stops = all_stations[i].size();
+        for(int j = 0; j < route_trips; j++){
+            for(int k = 0; k < stops - 1; k++){
+                int ktime = all_stations[i][k].get_times_seconds()[j];
+                int k1time = all_stations[i][k + 1].get_times_seconds()[j];
+                int direction;
+                if(ktime != -1 && k1time != -1
+                   && ((ktime <= current_seconds && current_seconds <= k1time)||(k1time <= current_seconds && current_seconds <= ktime))){
+                    double fraction;
+                    if(ktime <= k1time){
+                        fraction = (current_seconds - ktime) * 1.0 / (k1time - ktime);
+                        direction = 1;
+                    } else{
+                        fraction = 1 - ((current_seconds - k1time) * 1.0 / (ktime - k1time));
+                        direction = -1;
+                    }
+                    // Starting and ending coordinates
+                    int x0 = all_stations[i][k].get_mapx().value_or(0);
+                    int y0 = map.size() - 1 - all_stations[i][k].get_mapy().value_or(0);
+                    int xstart = x0;
+                    int ystart = y0;
+
+                    int x1 = all_stations[i][k + 1].get_mapx().value_or(0);
+                    int y1 = map.size() - 1 - all_stations[i][k + 1].get_mapy().value_or(0);
+
+                    int dx = std::abs(x1 - x0);
+                    int dy = std::abs(y1 - y0);
+
+                    int sx = (x0 < x1) ? 1 : -1; // If true, travels right, so column index increments by 1
+                    int sy = (y0 < y1) ? 1 : -1; // If true, travels down, so row index increments by 1
+                    int count = 0;
+                    while (true) {
+                        count++;
+                        // Stop after marking ending coordinate
+                        if (x0 == x1 && y0 == y1){
+                            count--;
+                            break; 
+                        }
+                        
+                        // Move horizontally
+                        int error1 = error(x0 + sx - xstart, y0 - ystart, dx, dy);
+
+                        // Move vertically
+                        int error2 = error(x0 - xstart, y0 + sy - ystart, dx, dy);
+
+                        // Move diagonally
+                        int error3 = error(x0 + sx - xstart, y0 + sy - ystart, dx, dy);
+
+                        int min_error = std::min(std::abs(error1), std::abs(error2));
+                        min_error = std::min(std::abs(min_error), std::abs(error3));
+
+                        if(min_error == std::abs(error1)){
+                            if(x0 != x1){
+                                x0 += sx;
+                                continue;
+                            } else{
+                                if(y0 != y1){
+                                    y0 += sy;
+                                    continue;
+                                }
+                            }
+                        }
+                        if(min_error == std::abs(error2)){
+                            if(y0 != y1){
+                                y0 += sy;
+                                continue;
+                            } else{
+                                if(x0 != x1){
+                                    x0 += sx;
+                                    continue;
+                                }
+                            }
+                        }
+                        if(min_error == std::abs(error3)){
+                            if(x0 != x1 && y0 != y1){
+                                x0 += sx;
+                                y0 += sy;
+                            } else if(x0 != x1){
+                                x0 += sx;
+                            } else{
+                                y0 += sy;
+                            }
+                        }
+                        
+                    }
+
+                    int count2 = 0;
+                    x0 = xstart;
+                    y0 = ystart;
+                    while (true) {
+                        if(direction == 1 && fraction == 0){
+                            map[y0][x0] = '+';
+                            break;
+                        }
+                        double fraction3 = (count2 + 1) * 1.0 / count;
+                        if(direction == -1 && fraction < fraction3){
+                            map[y0][x0] = '~';
+                            break;
+                        }
+
+                        // Stop after marking ending coordinate
+                        if (x0 == x1 && y0 == y1){
+                            break; 
+                        }
+                        
+                        // Move horizontally
+                        int error1 = error(x0 + sx - xstart, y0 - ystart, dx, dy);
+
+                        // Move vertically
+                        int error2 = error(x0 - xstart, y0 + sy - ystart, dx, dy);
+
+                        // Move diagonally
+                        int error3 = error(x0 + sx - xstart, y0 + sy - ystart, dx, dy);
+
+                        int min_error = std::min(std::abs(error1), std::abs(error2));
+                        min_error = std::min(std::abs(min_error), std::abs(error3));
+                        while(true){
+                            if(min_error == std::abs(error1)){
+                                if(x0 != x1){
+                                    x0 += sx;
+                                    break;
+                                } else{
+                                    if(y0 != y1){
+                                        y0 += sy;
+                                        break;
+                                    }
+                                }
+                            }
+                            if(min_error == std::abs(error2)){
+                                if(y0 != y1){
+                                    y0 += sy;
+                                    break;
+                                } else{
+                                    if(x0 != x1){
+                                        x0 += sx;
+                                        break;
+                                    }
+                                }
+                            }
+                            if(min_error == std::abs(error3)){
+                                if(x0 != x1 && y0 != y1){
+                                    x0 += sx;
+                                    y0 += sy;
+                                } else if(x0 != x1){
+                                    x0 += sx;
+                                } else{
+                                    y0 += sy;
+                                }
+                            }
+                            break;
+                        }
+
+                        count2++;
+                        double fraction2 = count2 * 1.0 / count;
+                        if(direction == 1 && fraction <= fraction2){
+                            map[y0][x0] = '+';
+                            break;
+                        }
+                    }
+                }
             }
         }
-        std::cout << '\n';
     }
+    return map;
 }
