@@ -68,6 +68,39 @@ class Location{
         std::optional<int> get_dir();
 };
 
+class Location2{
+    private:
+        double latitude, longitude;
+        std::optional<int> mapx, mapy;
+        std::string name;
+        int print_direction;
+        std::optional<int> labelx, labely, dir;
+    public:
+        Location2(double latitude, double longitude, std::string name, int print_direction, std::optional<int> labelx = std::nullopt, std::optional<int> labely = std::nullopt, std::optional<int> dir = std::nullopt);
+        
+        double get_latitude();
+
+        double get_longitude();
+
+        std::optional<int> get_mapx();
+
+        std::optional<int> get_mapy();
+
+        void set_mapx(int x);
+
+        void set_mapy(int y);
+
+        int get_print_direction();
+
+        std::optional<int> get_labelx();
+
+        std::optional<int> get_labely();
+
+        std::optional<int> get_dir();
+
+        std::string get_name();
+};
+
 // latitude
 double ns_distance(double num1, double num2); 
 
@@ -169,6 +202,52 @@ std::optional<int> Location::get_dir(){
     return dir;
 }
 
+Location2::Location2(double latitude, double longitude, std::string name,  int print_direction, std::optional<int> labelx, std::optional<int> labely, std::optional<int> dir): latitude{latitude}, longitude{longitude}, mapx{std::nullopt}, mapy{std::nullopt}, name{name}, print_direction{print_direction}, labelx{labelx}, labely{labely}, dir{dir}{}
+
+double Location2::get_latitude(){
+    return latitude;
+}
+
+double Location2::get_longitude(){
+    return longitude;
+}
+
+std::optional<int> Location2::get_mapx(){
+    return mapx;
+}
+
+std::optional<int> Location2::get_mapy(){
+    return mapy;
+}
+
+void Location2::set_mapx(int x){
+    mapx = x;
+}
+
+void Location2::set_mapy(int y){
+    mapy = y;
+}
+
+int Location2::get_print_direction(){
+    return print_direction;
+}
+
+std::optional<int> Location2::get_labelx(){
+    return labelx;
+}
+
+std::optional<int> Location2::get_labely(){
+    return labely;
+}
+
+std::optional<int> Location2::get_dir(){
+    return dir;
+}
+
+std::string Location2::get_name(){
+    return name;
+}
+
 void extend_label(int x0, int y0, int x1, int y1, std::vector<std::vector<char>>& map){
     int xstart = x0;
     int ystart = y0;
@@ -242,7 +321,7 @@ void extend_label(int x0, int y0, int x1, int y1, std::vector<std::vector<char>>
     }
 }
 
-std::vector<std::vector<char>> total_path(std::vector<std::vector<Location>>& all_stations){
+std::vector<std::vector<char>> total_path(std::vector<std::vector<Location>>& all_stations, std::vector<Location2>& interesting_locations){
     int x_max = 0;
     int y_max = 0;
 
@@ -257,8 +336,23 @@ std::vector<std::vector<char>> total_path(std::vector<std::vector<Location>>& al
         }
     }
 
+    for(size_t i = 0; i < interesting_locations.size(); i++){
+        int x = (int)std::lround(ew_distance(REFERENCE_LONGITUDE, interesting_locations[i].get_longitude(), REFERENCE_LATITUDE, interesting_locations[i].get_latitude())/100.0);
+        x_max = std::max(x_max, x);
+        interesting_locations[i].set_mapx(x);
+        int y = (int)std::lround(ns_distance(REFERENCE_LATITUDE, interesting_locations[i].get_latitude())/200.0);
+        y_max = std::max(y_max, y);
+        interesting_locations[i].set_mapy(y);
+    }
+
     std::vector<std::vector<char>> map(y_max + 1, std::vector<char>(x_max + 1, ' '));
     for(int i = 0; i < all_stations.size(); i++){
+        char symbol2;
+        if(all_stations[i][0].get_line() == 52 || all_stations[i][0].get_line() == 131 || all_stations[i][0].get_line() == 509){
+            symbol2 = '?';
+        } else{
+            symbol2 = '%';
+        }
         for(int j = 0; j + 1 < all_stations[i].size(); j++){
             
             // Starting and ending coordinates
@@ -276,7 +370,7 @@ std::vector<std::vector<char>> total_path(std::vector<std::vector<Location>>& al
             int sx = (x0 < x1) ? 1 : -1; // If true, travels right, so column index increments by 1
             int sy = (y0 < y1) ? 1 : -1; // If true, travels down, so row index increments by 1
             while (true) {
-                map[y0][x0] = '%';
+                map[y0][x0] = symbol2;
 
                 // Stop after marking ending coordinate
                 if (x0 == x1 && y0 == y1){
@@ -332,13 +426,29 @@ std::vector<std::vector<char>> total_path(std::vector<std::vector<Location>>& al
         }
     }
 
+    extend_label(28, y_max - 28, 36, y_max - 20, map);
+    map[y_max - 20][36] = '5';
+    map[y_max - 20][37] = '2';
+    map[y_max - 20][38] = 'A';
+    extend_label(297, y_max - 68, 300, y_max - 71, map);
+    map[y_max - 71][300] = '1';
+    map[y_max - 71][301] = '3';
+    map[y_max - 71][302] = '1';
+    extend_label(189, y_max - 2, 188, y_max - 1, map);
+    map[y_max - 0][186] = '5';
+    map[y_max - 0][187] = '0';
+    map[y_max - 0][188] = '9';
+
     for(size_t i = 0; i < all_stations.size(); i++){
         for(size_t j = 0; j < all_stations[i].size(); j++){
-            if(map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0)] != '%'){
+            if(map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0)] != '%' && map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0)] != '?'){
                 map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0)] = '*';
             } else{
                 map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0)] = std::to_string(all_stations[i][j].get_line())[0];
-                
+                if(all_stations[i][j].get_line() == 52 || all_stations[i][j].get_line() == 131 || all_stations[i][j].get_line() == 509){
+                    map[y_max - all_stations[i][j].get_mapy().value_or(0)][all_stations[i][j].get_mapx().value_or(0)] = 'C';
+                }
+
                 if(all_stations[i][j].get_print_direction() == 0){ // Right
                     for(size_t k = 0; k < all_stations[i][j].get_stop().length(); k++){
                         char letter = all_stations[i][j].get_stop()[k];
@@ -384,7 +494,7 @@ std::vector<std::vector<char>> total_path(std::vector<std::vector<Location>>& al
                         for(size_t k = 0; k < all_stations[i][j].get_stop().length(); k++){
                             char letter = all_stations[i][j].get_stop()[k];
                             int adjust;
-                            if(all_stations[i][j].get_labely() < all_stations[i][j].get_mapy()){
+                            if(all_stations[i][j].get_labely() <= all_stations[i][j].get_mapy()){
                                 adjust = 1;
                             } else{
                                 adjust = -1;
@@ -412,7 +522,7 @@ std::vector<std::vector<char>> total_path(std::vector<std::vector<Location>>& al
                         }
                         int index = 0;
                         int adjust;
-                        if(all_stations[i][j].get_labely() < all_stations[i][j].get_mapy()){
+                        if(all_stations[i][j].get_labely() <= all_stations[i][j].get_mapy()){
                             adjust = 1;
                         } else{
                             adjust = -1;
@@ -433,6 +543,102 @@ std::vector<std::vector<char>> total_path(std::vector<std::vector<Location>>& al
                     }
                 }
                 
+            }
+        }
+    }
+
+    for(int i = 0; i < interesting_locations.size(); i++){
+        map[y_max - interesting_locations[i].get_mapy().value_or(0)][interesting_locations[i].get_mapx().value_or(0)] = '^';
+        if(interesting_locations[i].get_print_direction() == 0){ // Right
+            for(size_t k = 0; k < interesting_locations[i].get_name().length(); k++){
+                char letter = interesting_locations[i].get_name()[k];
+                if(interesting_locations[i].get_mapx().value_or(0) + k + 2 > x_max){
+                    break;
+                }
+                map[y_max - interesting_locations[i].get_mapy().value_or(0)][interesting_locations[i].get_mapx().value_or(0) + k + 2] = letter;
+            }
+        } else if(interesting_locations[i].get_print_direction() == 1){ // Up
+            int start = y_max - interesting_locations[i].get_mapy().value_or(0) - interesting_locations[i].get_name().length() - 1;
+            if(start < 0){
+                start = 0;
+            }
+            int index = 0;
+            for(size_t k = start; k < y_max - interesting_locations[i].get_mapy().value_or(0) - 1; k++){
+                char letter = interesting_locations[i].get_name()[index];
+                map[k][interesting_locations[i].get_mapx().value_or(0)] = letter;
+                index++;
+            }
+        } else if(interesting_locations[i].get_print_direction() == 2){ // Left
+            int start = interesting_locations[i].get_mapx().value_or(0) - interesting_locations[i].get_name().length() - 1;
+            if(start < 0){
+                start = 0;
+            }
+            int index = 0;
+            for(size_t k = start; k < interesting_locations[i].get_mapx().value_or(0) - 1; k++){
+                char letter = interesting_locations[i].get_name()[index];
+                map[y_max - interesting_locations[i].get_mapy().value_or(0)][k] = letter;
+                index++;
+            }
+        } else if(interesting_locations[i].get_print_direction() == 3){ // Down
+            for(size_t k = 0; k < interesting_locations[i].get_name().length(); k++){
+                char letter = interesting_locations[i].get_name()[k];
+                if(y_max - interesting_locations[i].get_mapy().value_or(0) + k + 2 > y_max){
+                    break;
+                }
+                map[y_max - interesting_locations[i].get_mapy().value_or(0) + k + 2][interesting_locations[i].get_mapx().value_or(0)] = letter;
+            }
+        } else{
+            extend_label(interesting_locations[i].get_mapx().value_or(0), y_max - interesting_locations[i].get_mapy().value_or(0), interesting_locations[i].get_labelx().value_or(0), y_max - interesting_locations[i].get_labely().value_or(0), map);
+            if(interesting_locations[i].get_dir() == 0){ // Right
+                for(size_t k = 0; k < interesting_locations[i].get_name().length(); k++){
+                    char letter = interesting_locations[i].get_name()[k];
+                    int adjust;
+                    if(interesting_locations[i].get_labely() < interesting_locations[i].get_mapy()){
+                        adjust = 1;
+                    } else{
+                        adjust = -1;
+                    }
+                    if(interesting_locations[i].get_labelx().value_or(0) + k > x_max){
+                        break;
+                    }
+                    map[y_max - interesting_locations[i].get_labely().value_or(0) + adjust][interesting_locations[i].get_labelx().value_or(0) + k] = letter;
+                }
+            } else if(interesting_locations[i].get_dir() == 1){ // Up
+                int start = y_max - interesting_locations[i].get_labely().value_or(0) - interesting_locations[i].get_name().length();
+                if(start < 0){
+                    start = 0;
+                }
+                int index = 0;
+                for(size_t k = start; k <= y_max - interesting_locations[i].get_labely().value_or(0) - 1; k++){
+                    char letter = interesting_locations[i].get_name()[index];
+                    map[k][interesting_locations[i].get_labelx().value_or(0)] = letter;
+                    index++;
+                }
+            } else if(interesting_locations[i].get_dir() == 2){ // Left
+                int start = interesting_locations[i].get_labelx().value_or(0) - interesting_locations[i].get_name().length() + 1;
+                if(start < 0){
+                    start = 0;
+                }
+                int index = 0;
+                int adjust;
+                if(interesting_locations[i].get_labely() < interesting_locations[i].get_mapy()){
+                    adjust = 1;
+                } else{
+                    adjust = -1;
+                }
+                for(size_t k = start; k <= interesting_locations[i].get_labelx().value_or(0); k++){
+                    char letter = interesting_locations[i].get_name()[index];
+                    map[y_max - interesting_locations[i].get_labely().value_or(0) + adjust][k] = letter;
+                    index++;
+                }
+            } else if(interesting_locations[i].get_dir() == 3){ // Down
+                for(size_t k = 0; k < interesting_locations[i].get_name().length(); k++){
+                    char letter = interesting_locations[i].get_name()[k];
+                    if(y_max - interesting_locations[i].get_labely().value_or(0) + k + 1 > y_max){
+                        break;
+                    }
+                    map[y_max - interesting_locations[i].get_labely().value_or(0) + k + 1][interesting_locations[i].get_labelx().value_or(0)] = letter;
+                }
             }
         }
     }
