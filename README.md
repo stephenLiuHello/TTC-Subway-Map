@@ -5,7 +5,19 @@ The TTC Subway Map draws the current locations of subway trains along the TTC su
 ![Subway Diaplay Image](./TTC%20Subway%20Map%20Display%20Image.png)
 ## Legend
 % - Subway route path  
-+, ~ - Current scheduled position of a subway train
++, ~ - Current scheduled position of a subway train  
+1 - Location of a subway station of line 1  
+* - Location of a transfer station (Station with more than one route)  
+? - Bus/Streetcar route path  
+C - Location of a bus/streetcar station  
+^ - Location of important Toronto landmarks  
 ### +, ~ Direction
-Line 1: + 
+Line 1: + is heading to Finch, ~ is heading to Vaughan Metropolitan Centre  
+Line 2: + is heading to Kennedy, ~ is heading to Kipling  
+Line 4: + is heading to Don Mills, ~ is heading to Sheppard-Yonge  
+Line 5: + is heading to Kennedy, ~ is heading to Mount Dennis  
+Line 6: + is heading to Finch West, ~ is heading to Humber College  
 ## Routes (Shown on TTC Subway Map)
+Subway: 1, 2, 4, 5, 6  
+Bus: 52A, 131  
+Streetcar: 509  
