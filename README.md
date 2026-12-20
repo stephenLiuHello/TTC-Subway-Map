@@ -4,7 +4,7 @@ The TTC Subway Map draws the current locations of subway trains along the TTC su
 ## Display
 ![Subway Diaplay Image](./TTC%20Subway%20Map%20Display%20Image.png)
 ## Legend
-% - Subway route path
+% - Subway route path  
 +, ~ - Current scheduled position of a subway train
 ### +, ~ Direction
 Line 1: + 
