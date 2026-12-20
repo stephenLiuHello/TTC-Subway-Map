@@ -11,7 +11,7 @@ The TTC Subway Map draws the current locations of subway trains along the TTC su
 ? - Bus/Streetcar route path  
 C - Location of a bus/streetcar station  
 ^ - Location of important Toronto landmarks  
-##### +, ~ Direction
+### +, ~ Direction
 Line 1: + is heading to Finch,  
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;~ is heading to Vaughan Metropolitan Centre  
 
